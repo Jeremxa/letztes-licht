@@ -68,8 +68,8 @@ body[data-gfx=niedrig] #fog,body[data-gfx=niedrig] #room .rays,body[data-gfx=nie
 body[data-gfx=niedrig] #room .wallglow,body[data-gfx=niedrig] #wirt .body{animation:none}
 body[data-gfx=niedrig] #vignette{background-image:var(--grain,none),var(--moodbg),var(--shade),var(--vig),radial-gradient(circle at var(--lx) var(--ly),rgba(255,176,90,.17),rgba(255,130,50,.07) 22%,transparent 48%);background-size:200px 200px,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%;background-repeat:repeat,no-repeat}
 body[data-gfx=niedrig] #board,body[data-gfx=niedrig] #board .row,body[data-gfx=niedrig] #board .slot{transform-style:flat}
-body[data-gfx=niedrig] #board::before,body[data-gfx=niedrig] #board::after{transform:none}
-body[data-gfx=niedrig] #board::after{display:none}
+body[data-gfx=niedrig] #plate{transform-style:flat}
+body[data-gfx=niedrig] #plate::after{display:none}
 body[data-gfx=niedrig] .row .slot .card{rotate:none}
 #screens{position:absolute;inset:0;z-index:3}
 #screens.shake{animation:shake .42s}
@@ -166,11 +166,16 @@ body.portrait .bgrid{grid-template-columns:1fr;grid-template-rows:var(--topH) au
 body.portrait .panel{flex-direction:row;justify-content:space-evenly;padding:2px 10px}
 #bLeft{grid-area:left}#bRight{grid-area:right}
 /* 3D-Tisch: das Brett liegt als geneigte Ebene auf dem Holz */
-#stage{grid-area:board;position:relative;perspective:var(--persp,1150px);perspective-origin:50% -30%;display:flex;justify-content:center;margin-top:var(--bpull,0px)}
-#board{display:flex;flex-direction:column;align-items:center;gap:calc(var(--cwb)*.075);position:relative;padding:calc(var(--cwb)*.1) 0 calc(var(--cwb)*.08);transform-origin:50% 100%;transform:rotateX(calc(var(--tilt) + var(--pty,0deg))) rotateY(var(--ptx,0deg));transform-style:preserve-3d}
-#board::before{content:'';position:absolute;inset:0 calc(var(--cwb)*-.34);border-radius:12px;background:radial-gradient(ellipse 80% 70% at 50% 60%,rgba(70,40,18,.35),transparent 70%),linear-gradient(180deg,rgba(18,10,5,.55),rgba(36,20,9,.4) 40%,rgba(30,16,7,.5));box-shadow:inset 0 0 0 1px rgba(214,160,90,.16),inset 0 0 0 5px rgba(0,0,0,.22),inset 0 0 26px rgba(0,0,0,.55),0 0 0 2px rgba(10,5,2,.6);transform:translateZ(-2px);pointer-events:none}
-#board::after{content:'';position:absolute;left:calc(var(--cwb)*-.34);right:calc(var(--cwb)*-.34);bottom:-10px;height:10px;border-radius:0 0 10px 10px;background:linear-gradient(#2a170a,#120904);transform-origin:50% 0;transform:translateZ(-2px) rotateX(-90deg);pointer-events:none}
-#board.flip{animation:flip3d 1.9s cubic-bezier(.62,0,.3,1) forwards}
+#stage{grid-area:board;position:relative;perspective:var(--persp,1150px);perspective-origin:50% -30%;display:grid;justify-content:center;margin-top:var(--bpull,0px)}
+/* Brettplatte und Brett sind Geschwister (eigene 3D-Kontexte) statt Platte als translateZ-Ebene im Brett:
+   Safari/CoreAnimation sortiert fast parallele Ebenen im selben preserve-3d-Kontext per Tiefe und schnitt sie
+   an einer geraden Linie (Kante quer durch die Spielerreihe). Geschwister in #stage (flat) werden in DOM-Reihenfolge gemalt. */
+#stage>#plate,#stage>#board{grid-area:1/1}
+#plate,#board{transform-origin:50% 100%;transform:rotateX(calc(var(--tilt) + var(--pty,0deg))) rotateY(var(--ptx,0deg))}
+#plate{position:relative;margin:0 calc(var(--cwb)*-.34);border-radius:12px;background:radial-gradient(ellipse 80% 70% at 50% 60%,rgba(70,40,18,.35),transparent 70%),linear-gradient(180deg,rgba(18,10,5,.55),rgba(36,20,9,.4) 40%,rgba(30,16,7,.5));box-shadow:inset 0 0 0 1px rgba(214,160,90,.16),inset 0 0 0 5px rgba(0,0,0,.22),inset 0 0 26px rgba(0,0,0,.55),0 0 0 2px rgba(10,5,2,.6);pointer-events:none;transform-style:preserve-3d}
+#plate::after{content:'';position:absolute;left:0;right:0;bottom:-10px;height:10px;border-radius:0 0 10px 10px;background:linear-gradient(#2a170a,#120904);transform-origin:50% 0;transform:rotateX(-90deg);pointer-events:none}
+#board{display:flex;flex-direction:column;align-items:center;gap:calc(var(--cwb)*.075);position:relative;padding:calc(var(--cwb)*.1) 0 calc(var(--cwb)*.08);transform-style:preserve-3d}
+#board.flip,#plate.flip{animation:flip3d 1.9s cubic-bezier(.62,0,.3,1) forwards}
 @keyframes flip3d{0%{transform:rotateX(var(--tilt))}22%{transform:rotateX(calc(var(--tilt) + 10deg)) translate3d(0,-6%,60px) translateY(-50%) rotateZ(-8deg) translateY(50%)}70%{transform:rotateX(calc(var(--tilt) + 6deg)) translate3d(0,-4%,50px) translateY(-50%) rotateZ(165deg) translateY(50%)}100%{transform:rotateX(var(--tilt)) translate3d(0,0,0) translateY(-50%) rotateZ(180deg) translateY(50%)}}
 #world.quake{animation:quake 1.9s ease-in-out}
 @keyframes quake{0%,100%{transform:none}20%{transform:translate3d(0,6px,0) scale(1.03) rotate(-.6deg)}55%{transform:translate3d(0,-4px,0) scale(1.05) rotate(.8deg)}80%{transform:translate3d(0,2px,0) scale(1.01)}}
@@ -1494,7 +1499,7 @@ const Battle={
   build(){const slots=s=>[0,1,2,3].map(l=>`<div class="slot" data-l="${l}" data-act="slot:${s}:${l}"><i class="shd"></i></div>`).join('');
     $('#sc-battle').innerHTML=`<div class="bgrid">
 <div id="bLeft" class="panel"><div id="scaleBox">${scaleSVG()}</div><div class="candles" id="bCandles"></div><div style="display:flex;flex-direction:column;align-items:center"><div class="urn" id="urn">${URN_SVG}<div class="num">0</div></div><div class="plabel">Asche</div></div></div>
-<div id="stage"><div id="board"><div class="row queue" id="rowQ"><div class="lanelbl">Nachschub</div>${slots('q')}</div><div class="row enemy" id="rowE"><div class="lanelbl">Der Wirt</div>${slots('e')}</div><div class="row player" id="rowP"><div class="lanelbl">Du</div>${slots('p')}</div></div></div>
+<div id="stage"><div id="plate"></div><div id="board"><div class="row queue" id="rowQ"><div class="lanelbl">Nachschub</div>${slots('q')}</div><div class="row enemy" id="rowE"><div class="lanelbl">Der Wirt</div>${slots('e')}</div><div class="row player" id="rowP"><div class="lanelbl">Du</div>${slots('p')}</div></div></div>
 <div id="bRight" class="panel"><div class="items" id="bItems"></div><div class="piles"><div class="pile" id="pDeck" data-act="pile:deck"><div class="back"></div><div class="back"></div><div class="back">${BACK_DECK}</div><div class="cnt"></div></div><div class="pile" id="pMoth" data-act="pile:moth"><div class="back"></div><div class="back"></div><div class="back">${BACK_MOTH}</div><div class="cnt"></div></div></div><div id="bell" data-act="bell">${BELL_SVG}<div class="plabel">Glocke läuten</div></div></div>
 <div id="hand"><div id="bHint"><span></span><button class="btn small" data-act="cancel">Abbrechen</button></div><div id="handCards"></div></div></div>`;
     this._cand=-1;this._ash=-1},
@@ -1664,9 +1669,9 @@ const Battle={
       case 'candle':await this.candleOut();return 0;
       case 'phase':UIFx.flash();UIFx.shake(true);await Boss.phase(this.b.boss,ev.n);return 0;
       case 'flip':{Aud.play('flip');await Dlg.say('wirt',['Genug.','Wenn du so gern gewinnst... dann sieh dir das Spiel von meiner Seite an.']);UIFx.flash('darken');const bd=$('#board');
-        if(!G.fast){Light.mood('flip');const w=$('#world');w.classList.remove('quake');void w.offsetWidth;w.classList.add('quake');bd.classList.add('flip');
+        if(!G.fast){Light.mood('flip');const w=$('#world');w.classList.remove('quake');void w.offsetWidth;w.classList.add('quake');bd.classList.add('flip');const pl=$('#plate');if(pl)pl.classList.add('flip');
           setTimeout(()=>{if(Atmo.ok()&&bd.isConnected)Atmo.burst('puff',bd.getBoundingClientRect(),{n:26,big:1})},1250);
-          await sleep(1900);bd.classList.remove('flip');w.classList.remove('quake');Aud.play('land')}return 0}
+          await sleep(1900);bd.classList.remove('flip');if(pl)pl.classList.remove('flip');w.classList.remove('quake');Aud.play('land')}return 0}
       case 'steal':Wirt.grab(ev.lane);Aud.play('dark');await sleep(300);return 500;
       case 'vanish':{const e=(ev.side==='e'||ev.side==='q')?el(ev.side,ev.lane):null;if(e){const r=e.getBoundingClientRect();UIFx.smoke(r.left+r.width/2,r.top+r.height/2,5);e.classList.add('dying')}return 120}
       case 'trap':Aud.play('knife');UIFx.shake();return 250;
@@ -1683,7 +1688,7 @@ const Battle={
   toothFx(ev){if(G.fast)return;const pan=$(ev.side==='p'?'#panR':'#panL');if(!pan)return;const r=pan.getBoundingClientRect();for(let i=0;i<Math.min(ev.n,4);i++)setTimeout(()=>UIFx.tooth(r.left+r.width/2+rnd(-14,14),r.bottom-r.height*.35),i*90);
     UIFx.text(r.left+r.width/2,r.top-6,(ev.side==='p'?'+':'−')+ev.n,ev.side==='p'?'gold':'')},
   shadowPulse(card,dir){if(G.fast||Gfx.reduced||!card)return;const s=card.parentNode&&card.parentNode.querySelector&&card.parentNode.querySelector('.shd');if(!s)return;
-    try{s.animate(dir?[{opacity:0,transform:'translateZ(.5px)'},{opacity:.9,transform:`translate3d(0,${dir*-10}%,.5px) scale(1.12)`,offset:.5},{opacity:0,transform:'translateZ(.5px)'}]:[{opacity:.7,transform:'translateZ(.5px) scale(1.05)'},{opacity:0,transform:'translateZ(.5px) scale(.9)'}],{duration:dir?440:560,easing:'ease-out'})}catch(e){}},
+    try{s.animate(dir?[{opacity:0,transform:'none'},{opacity:.9,transform:`translate(0,${dir*-10}%) scale(1.12)`,offset:.5},{opacity:0,transform:'none'}]:[{opacity:.7,transform:'scale(1.05)'},{opacity:0,transform:'scale(.9)'}],{duration:dir?440:560,easing:'ease-out'})}catch(e){}},
   async candleOut(){const lit=$$('#bCandles .candle:not(.out)');const c=lit[lit.length-1];
     if(c){const fr=c.querySelector('.flame').getBoundingClientRect();c.classList.add('out');UIFx.smoke(fr.left+fr.width/2,fr.top+4,14);Light.track(true)}
     Aud.play('candle');UIFx.shake(true);UIFx.flash('darken');Wirt.mood('pleased');await sleep(900);
