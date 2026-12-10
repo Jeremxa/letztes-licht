@@ -78,6 +78,8 @@ body[data-gfx=niedrig] .row .slot .card{rotate:none}
 @keyframes shake2{10%{transform:translate(-10px,5px) rotate(-.4deg)}25%{transform:translate(9px,-6px) rotate(.4deg)}40%{transform:translate(-7px,-3px)}55%{transform:translate(6px,5px)}70%{transform:translate(-3px,2px)}85%{transform:translate(2px,-1px)}}
 .screen{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .55s,visibility .55s}
 .screen.active{opacity:1;visibility:visible}
+/* Kampf: keine Browser-Gesten (kein Pan/Zoom) – iOS bricht sonst Taps mit pointercancel ab */
+#sc-battle{touch-action:none}
 
 /* ---------- Wirt ---------- */
 #wirt{position:absolute;left:0;right:0;top:0;height:var(--topH);pointer-events:none;z-index:1;transition:opacity 2.5s;will-change:transform}
@@ -1351,14 +1353,42 @@ const UI={cur:null,pending:null,
 };
 const Tap={h:{},on(k,f){this.h[k]=f},dispatch(act,el,e){const parts=act.split(':');const f=this.h[parts[0]];if(f)f(parts.slice(1),el,e)}};
 (function input(){
-  let st=null,lp=null;
-  const down=e=>{Aud.unlock();if(e.button>0)return;Wirt.look(e.clientX,e.clientY);st={x:e.clientX,y:e.clientY,t:e.target,moved:false,lp:false};clearTimeout(lp);
-    lp=setTimeout(()=>{if(!st||st.moved)return;const c=st.t.closest&&st.t.closest('.card');if(c&&c._card&&!Dlg.on&&!c.closest('#modal')){st.lp=true;Detail.show(c._card)}},430)};
+  let st=null,lp=null,qd=null;
+  /* Spielzüge (Hand, Bahn, Stapel, Gegenstand) lösen schon bei pointerdown aus: keine Wartezeit bis zum Loslassen,
+     kein Verlust durch pointercancel/Wackeln. Alles andere (Buttons, Dialog) weiterhin beim Loslassen. */
+  const INSTANT={hand:1,slot:1,pile:1,item:1};
+  const key=t=>t?t.dataset.act.split(':')[0]:null;
+  const inBattle=()=>UI.cur==='battle'&&Battle.b&&!Dlg.on&&!$('#modal').classList.contains('on');
+  /* Trefferziel bestimmen: auf dem geneigten Brett nach Geometrie (Bahn-Rechtecke + Toleranz) statt nur nach
+     dem 3D-Hit-Test des Browsers; Lücken zwischen Slots und Sprechblasen über dem Brett schlucken den Tipp nicht. */
+  const resolve=e=>{let t=e.target&&e.target.closest?e.target.closest('[data-act]'):null;
+    if(t&&!Tap.h[key(t)])t=null; /* #root trägt data-act als Akt-Nummer – kein Tap-Ziel */
+    if(!inBattle())return t;
+    const k=key(t),x=e.clientX,y=e.clientY,m=Battle.mode;
+    if(k==='bub'){let u=null;try{u=document.elementsFromPoint(x,y).map(n=>n.closest&&n.closest('[data-act]')).find(n=>n&&key(n)!=='bub')}catch(_){}
+      const uk=key(u);if(uk==='hand'||uk==='pile'||uk==='item'){if(t._rec)Bub.kill(t._rec);return u}
+      if(m==='place'||m==='sacrifice'||m==='item'){const s=Battle.slotAt(x,y,0);if(s){if(t._rec)Bub.kill(t._rec);return s}}
+      return t}
+    if(!t||k==='slot')return Battle.slotAt(x,y,18)||t;
+    return t};
+  const fire=(t,e)=>{const k=key(t);
+    if(INSTANT[k]&&(k==='hand'||k==='pile')&&UI.cur==='battle'&&Battle.busy){qd={a:t.dataset.act,t,e,at:performance.now()};return}
+    qd=null;Tap.dispatch(t.dataset.act,t,e)};
+  /* Tipp während einer kurzen Animation (Karte landet, Zug wird gezogen): merken und sofort nach dem Ende ausführen */
+  const drain=()=>{if(!qd)return;if(performance.now()-qd.at>900||UI.cur!=='battle'){qd=null;return}
+    if(!Battle.busy){const q=qd;qd=null;if(q.t.isConnected)Tap.dispatch(q.a,q.t,q.e);return}requestAnimationFrame(drain)};
+  const down=e=>{if(e.button>0){Aud.unlock();return}clearTimeout(lp);
+    const t=resolve(e);st={x:e.clientX,y:e.clientY,t:e.target,act:t,moved:false,lp:false,done:false};
+    if(t&&INSTANT[key(t)]){st.done=true;fire(t,e);if(qd)requestAnimationFrame(drain)}
+    Aud.unlock();Wirt.look(e.clientX,e.clientY); /* erst nach der Spielaktion: AudioContext-Erzeugung blockiert sonst den ersten Tipp */
+    lp=setTimeout(()=>{if(!st||st.moved)return;const c=st.t.closest&&st.t.closest('.card');if(c&&c._card&&!Dlg.on&&!c.closest('#modal')&&!$('#modal').classList.contains('on')){st.lp=true;Detail.show(c._card)}},430)};
   document.addEventListener('pointerdown',down,{passive:true});
-  document.addEventListener('pointermove',e=>{if(st&&!st.moved&&Math.hypot(e.clientX-st.x,e.clientY-st.y)>12){st.moved=true;clearTimeout(lp)}},{passive:true});
-  document.addEventListener('pointerup',e=>{Aud.unlock();clearTimeout(lp);if(!st)return;const s=st;st=null;if(s.moved||s.lp)return;
-    const t=s.t.closest&&s.t.closest('[data-act]');if(t)Tap.dispatch(t.dataset.act,t,e)});
+  document.addEventListener('pointermove',e=>{if(st&&!st.moved&&Math.hypot(e.clientX-st.x,e.clientY-st.y)>16){st.moved=true;clearTimeout(lp)}},{passive:true});
+  document.addEventListener('pointerup',e=>{Aud.unlock();clearTimeout(lp);if(!st)return;const s=st;st=null;if(s.moved||s.lp||s.done)return;
+    const t=s.act;if(t&&t.isConnected)Tap.dispatch(t.dataset.act,t,e)});
   document.addEventListener('pointercancel',()=>{clearTimeout(lp);st=null});
+  /* iOS setzt :active (Button-Feedback) nur, wenn ein touchstart-Listener existiert */
+  document.addEventListener('touchstart',()=>{},{passive:true});
   document.addEventListener('contextmenu',e=>{e.preventDefault();const c=e.target.closest&&e.target.closest('.card');if(c&&c._card&&!Dlg.on)Detail.show(c._card)});
   document.addEventListener('gesturestart',e=>e.preventDefault());
   const unshift=()=>{const a=document.activeElement;if(a&&a.tagName==='INPUT')return;const r=$('#root');if(r&&(r.scrollTop||r.scrollLeft)){r.scrollTop=0;r.scrollLeft=0}if(scrollX||scrollY)scrollTo(0,0)};
@@ -1495,6 +1525,11 @@ const TOOTH_D='M1 2C1 0 3 0 4 .6C5 1 7 1 8 .6C9 0 11 0 11 2C11 5 10 7 9.5 9.5L9 
 const Battle={
   b:null,view:null,mode:'idle',sel:null,sacs:[],need:0,itemSel:null,busy:false,res:null,els:new Map(),cfg:null,tut:false,tf:{},pre:null,emptyFired:false,scaredSaid:false,gen:0,_cand:-1,_ash:-1,hintT:null,
   slot(side,l){return $(`#row${side==='p'?'P':side==='e'?'E':'Q'} .slot[data-l="${l}"]`)},
+  /* Bahn unter einem Bildschirmpunkt: projizierte Slot-Rechtecke, nächster Mittelpunkt gewinnt, Toleranz in px für Lücken/Ränder */
+  slotAt(x,y,tol){let best=null,bs=1e9;$$('#board .slot').forEach(s=>{const r=s.getBoundingClientRect();if(!r.width)return;
+      const dx=Math.max(r.left-x,0,x-r.right),dy=Math.max(r.top-y,0,y-r.bottom);if(dx>tol||dy>tol)return;
+      const sc=Math.max(Math.abs(x-(r.left+r.right)/2)/(r.width/2),Math.abs(y-(r.top+r.bottom)/2)/(r.height/2));if(sc<bs){bs=sc;best=s}});
+    return best},
   cardEl(side,l){const s=this.slot(side,l);return s&&s.querySelector('.card')},
   build(){const slots=s=>[0,1,2,3].map(l=>`<div class="slot" data-l="${l}" data-act="slot:${s}:${l}"><i class="shd"></i></div>`).join('');
     $('#sc-battle').innerHTML=`<div class="bgrid">
@@ -2247,10 +2282,14 @@ const Par={x:0,y:0,tx:0,ty:0,tiltOn:true,granted:false,lastOri:-9999,base:null,L
   enabled(){return !Gfx.reduced&&Gfx.q!=='niedrig'},
   frame(dt){const on=this.enabled(),k=Math.min(1,dt*3);this.x+=((on?this.tx:0)-this.x)*k;this.y+=((on?this.ty:0)-this.y)*k},
   apply(t){const L=this.L||(this.L={room:$('#room'),wirt:$('#wirt'),hands:$('#whands .hp'),table:$('#tablecv'),scr:$('#screens'),modal:$('#modal'),R:document.documentElement});
-    const x=this.x,y=this.y,p=this._p;if(Math.abs(x-p.x)<.0015&&Math.abs(y-p.y)<.0015)return;p.x=x;p.y=y;
+    const x=this.x,y=this.y,p=this._p;
+    /* Neigungs-Variablen nur auf Brett-Bühne bzw. Karte setzen (kleiner Teilbaum) statt auf #screens: sonst rechnet
+       jeder Parallax-Frame nach einem Tipp die Styles des ganzen Kampfbildschirms neu */
+    const sg=document.getElementById('stage'),mp=document.getElementById('mapPaper');if(sg!==this._sg||mp!==this._mp){this._sg=sg;this._mp=mp;p.x=9}
+    if(Math.abs(x-p.x)<.0015&&Math.abs(y-p.y)<.0015)return;p.x=x;p.y=y;
     const tr=(el,k1,k2)=>{if(el)el.style.translate=`${(x*k1).toFixed(1)}px ${(y*k2).toFixed(1)}px`};
     tr(L.room,-20,-10);tr(L.wirt,-13,-7);tr(L.hands,-13,-7);tr(L.table,-6,-3);
-    L.scr.style.setProperty('--ptx',(x*2.4).toFixed(2)+'deg');L.scr.style.setProperty('--pty',(-y*1.6).toFixed(2)+'deg');
+    const ptx=(x*2.4).toFixed(2)+'deg',pty=(-y*1.6).toFixed(2)+'deg';[sg,mp].forEach(el=>{if(el){el.style.setProperty('--ptx',ptx);el.style.setProperty('--pty',pty)}});
     if(L.modal.classList.contains('on')){L.modal.style.setProperty('--dry',(x*16).toFixed(1)+'deg');L.modal.style.setProperty('--drx',(-y*12).toFixed(1)+'deg')}
     if(Gfx.q==='hoch'&&t-this._gt>90){const gx=42+x*26;if(Math.abs(gx-this._gx)>.4){this._gx=gx;this._gt=t;L.R.style.setProperty('--gx',gx.toFixed(1)+'%')}}}
 };
